@@ -1,0 +1,419 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Parameters": {
+    "Bucket": {
+      "Type": "String"
+    },
+    "ManifestKey": {
+      "Type": "String"
+    },
+    "ViewerArn": {
+      "Type": "String"
+    }
+  },
+  "Resources": {
+    "Source": {
+      "Type": "AWS::QuickSight::DataSource",
+      "Properties": {
+        "AwsAccountId": {
+          "Ref": "AWS::AccountId"
+        },
+        "DataSourceId": {
+          "Fn::Sub": "${AWS::StackName}-s3"
+        },
+        "Name": "Battery order feed",
+        "Type": "S3",
+        "DataSourceParameters": {
+          "S3Parameters": {
+            "ManifestFileLocation": {
+              "Bucket": {
+                "Ref": "Bucket"
+              },
+              "Key": {
+                "Ref": "ManifestKey"
+              }
+            }
+          }
+        }
+      }
+    },
+    "Dataset": {
+      "Type": "AWS::QuickSight::DataSet",
+      "Properties": {
+        "AwsAccountId": {
+          "Ref": "AWS::AccountId"
+        },
+        "DataSetId": {
+          "Fn::Sub": "${AWS::StackName}-orders"
+        },
+        "Name": "Purchase order reconciliation",
+        "ImportMode": "SPICE",
+        "PhysicalTableMap": {
+          "raw": {
+            "S3Source": {
+              "DataSourceArn": {
+                "Fn::GetAtt": [
+                  "Source",
+                  "Arn"
+                ]
+              },
+              "UploadSettings": {
+                "Format": "CSV",
+                "StartFromRow": 1,
+                "ContainsHeader": true,
+                "Delimiter": ","
+              },
+              "InputColumns": [
+                {
+                  "Name": "po",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "line",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "sku",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "ordered",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "due",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "edi_units",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "received",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "delivered",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "edi_status",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "on_time_in_full",
+                  "Type": "STRING"
+                },
+                {
+                  "Name": "delivery_receipt_variance",
+                  "Type": "STRING"
+                }
+              ]
+            }
+          }
+        },
+        "LogicalTableMap": {
+          "typed": {
+            "Alias": "orders",
+            "Source": {
+              "PhysicalTableId": "raw"
+            },
+            "DataTransforms": [
+              {
+                "CastColumnTypeOperation": {
+                  "ColumnName": "ordered",
+                  "NewColumnType": "INTEGER"
+                }
+              },
+              {
+                "CastColumnTypeOperation": {
+                  "ColumnName": "edi_units",
+                  "NewColumnType": "INTEGER"
+                }
+              },
+              {
+                "CastColumnTypeOperation": {
+                  "ColumnName": "received",
+                  "NewColumnType": "INTEGER"
+                }
+              },
+              {
+                "CastColumnTypeOperation": {
+                  "ColumnName": "delivered",
+                  "NewColumnType": "INTEGER"
+                }
+              },
+              {
+                "CastColumnTypeOperation": {
+                  "ColumnName": "on_time_in_full",
+                  "NewColumnType": "INTEGER"
+                }
+              },
+              {
+                "CastColumnTypeOperation": {
+                  "ColumnName": "delivery_receipt_variance",
+                  "NewColumnType": "INTEGER"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "Dashboard": {
+      "Type": "AWS::QuickSight::Dashboard",
+      "Properties": {
+        "AwsAccountId": {
+          "Ref": "AWS::AccountId"
+        },
+        "DashboardId": {
+          "Fn::Sub": "${AWS::StackName}-dashboard"
+        },
+        "Name": "Battery inbound operations",
+        "Definition": {
+          "DataSetIdentifierDeclarations": [
+            {
+              "Identifier": "orders",
+              "DataSetArn": {
+                "Fn::GetAtt": [
+                  "Dataset",
+                  "Arn"
+                ]
+              }
+            }
+          ],
+          "Sheets": [
+            {
+              "SheetId": "operations",
+              "Name": "Inbound operations",
+              "Visuals": [
+                {
+                  "KPIVisual": {
+                    "VisualId": "otif",
+                    "Title": {
+                      "Visibility": "VISIBLE",
+                      "FormatText": {
+                        "PlainText": "Share of due lines received on time and in full (0\u20131)"
+                      }
+                    },
+                    "ChartConfiguration": {
+                      "FieldWells": {
+                        "Values": [
+                          {
+                            "NumericalMeasureField": {
+                              "FieldId": "on_time_in_full",
+                              "Column": {
+                                "DataSetIdentifier": "orders",
+                                "ColumnName": "on_time_in_full"
+                              },
+                              "AggregationFunction": {
+                                "SimpleNumericalAggregation": "AVERAGE"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "KPIVisual": {
+                    "VisualId": "variance",
+                    "Title": {
+                      "Visibility": "VISIBLE",
+                      "FormatText": {
+                        "PlainText": "Net delivered units less warehouse receipts"
+                      }
+                    },
+                    "ChartConfiguration": {
+                      "FieldWells": {
+                        "Values": [
+                          {
+                            "NumericalMeasureField": {
+                              "FieldId": "delivery_receipt_variance",
+                              "Column": {
+                                "DataSetIdentifier": "orders",
+                                "ColumnName": "delivery_receipt_variance"
+                              },
+                              "AggregationFunction": {
+                                "SimpleNumericalAggregation": "SUM"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                {
+                  "TableVisual": {
+                    "VisualId": "detail",
+                    "Title": {
+                      "Visibility": "VISIBLE",
+                      "FormatText": {
+                        "PlainText": "Order-line reconciliation"
+                      }
+                    },
+                    "ChartConfiguration": {
+                      "FieldWells": {
+                        "TableUnaggregatedFieldWells": {
+                          "Values": [
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "po",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "po"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "line",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "line"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "sku",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "sku"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "ordered",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "ordered"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "due",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "due"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "edi_units",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "edi_units"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "received",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "received"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "delivered",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "delivered"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "edi_status",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "edi_status"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "on_time_in_full",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "on_time_in_full"
+                                }
+                              }
+                            },
+                            {
+                              "UnaggregatedField": {
+                                "FieldId": "delivery_receipt_variance",
+                                "Column": {
+                                  "DataSetIdentifier": "orders",
+                                  "ColumnName": "delivery_receipt_variance"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "Layouts": [
+                {
+                  "Configuration": {
+                    "GridLayout": {
+                      "Elements": [
+                        {
+                          "ElementId": "otif",
+                          "ElementType": "VISUAL",
+                          "ColumnIndex": 0,
+                          "ColumnSpan": 18,
+                          "RowIndex": 0,
+                          "RowSpan": 5
+                        },
+                        {
+                          "ElementId": "variance",
+                          "ElementType": "VISUAL",
+                          "ColumnIndex": 18,
+                          "ColumnSpan": 18,
+                          "RowIndex": 0,
+                          "RowSpan": 5
+                        },
+                        {
+                          "ElementId": "detail",
+                          "ElementType": "VISUAL",
+                          "ColumnIndex": 0,
+                          "ColumnSpan": 36,
+                          "RowIndex": 5,
+                          "RowSpan": 14
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "Permissions": [
+          {
+            "Principal": {
+              "Ref": "ViewerArn"
+            },
+            "Actions": [
+              "quicksight:DescribeDashboard",
+              "quicksight:ListDashboardVersions",
+              "quicksight:QueryDashboard"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

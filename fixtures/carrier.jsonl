@@ -1,0 +1,5 @@
+{"event":"D1","po":"PO100","line":"1","sku":"BAT-A","units":10,"day":"2026-11-06"}
+{"event":"D2","po":"PO100","line":"2","sku":"BAT-B","units":5,"day":"2026-11-06"}
+{"event":"D3","po":"PO101","line":"1","sku":"BAT-A","units":20,"day":"2026-11-09"}
+{"event":"D4","po":"PO102","line":"1","sku":"BAT-C","units":8,"day":"2026-11-08"}
+{"event":"D5","po":"PO103","line":"1","sku":"BAT-B","units":6,"day":"2026-11-14"}
